@@ -53,6 +53,11 @@ export default function ImportPanel({ user, onImported }) {
   const pct = job && job.total ? Math.round((job.done / job.total) * 100) : 0;
 
   return (
+    <>
+    <div className="page-head">
+      <h2>Import Photos</h2>
+      <p className="muted">Bring photos in from Google Photos. Only the photos you pick are shared with this app.</p>
+    </div>
     <div className="import">
       <section className="card import-card">
         <h2>Import from Google Photos</h2>
@@ -96,5 +101,6 @@ export default function ImportPanel({ user, onImported }) {
         </ul>
       </section>
     </div>
+    </>
   );
 }

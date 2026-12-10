@@ -33,6 +33,7 @@ export const api = {
   demoLogin: () => request("/auth/demo", { method: "POST" }),
   logout: () => request("/auth/logout", { method: "POST" }),
   filters: () => request("/api/filters"),
+  imports: () => request("/api/imports"),
   analytics: (f) => request(`/api/analytics${qs(f)}`),
   photos: (f) => request(`/api/photos${qs(f)}`),
   ratePhoto: (id, rating) => request(`/api/photos/${id}`, { method: "PATCH", body: JSON.stringify({ rating }) }),

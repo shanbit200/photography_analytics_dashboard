@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { cleanFilters } from "./FilterBar.jsx";
 
 const PAGE = 48;
 const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
@@ -44,8 +43,8 @@ function Lightbox({ photo, onClose, onPrev, onNext, onRate, onDelete }) {
       <div className="lightbox-inner" onClick={(e) => e.stopPropagation()}>
         <div className="lightbox-img">
           <img src={photo.image_url} alt={photo.filename || ""} />
-          <button className="nav prev" onClick={onPrev} aria-label="Previous">‹</button>
-          <button className="nav next" onClick={onNext} aria-label="Next">›</button>
+          <button className="lb-nav prev" onClick={onPrev} aria-label="Previous">‹</button>
+          <button className="lb-nav next" onClick={onNext} aria-label="Next">›</button>
         </div>
         <aside className="lightbox-meta">
           <div className="lb-head">
@@ -67,7 +66,9 @@ function Lightbox({ photo, onClose, onPrev, onNext, onRate, onDelete }) {
   );
 }
 
-export default function Gallery({ filters, version, onChange }) {
+export default function Gallery({ query, cameras, onChange }) {
+  const [camera, setCamera] = useState(query.camera || "");
+  const [minRating, setMinRating] = useState("");
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -78,7 +79,7 @@ export default function Gallery({ filters, version, onChange }) {
   useEffect(() => {
     let live = true;
     setLoading(true);
-    api.photos({ ...cleanFilters(filters), sort, page, page_size: PAGE })
+    api.photos({ camera, min_rating: minRating, sort, page, page_size: PAGE })
       .then((d) => {
         if (!live) return;
         setTotal(d.total);
@@ -86,7 +87,7 @@ export default function Gallery({ filters, version, onChange }) {
       })
       .finally(() => live && setLoading(false));
     return () => { live = false; };
-  }, [filters, sort, page, version]);
+  }, [camera, minRating, sort, page]);
 
   const rate = async (photo, rating) => {
     const updated = await api.ratePhoto(photo.id, rating);
@@ -100,9 +101,26 @@ export default function Gallery({ filters, version, onChange }) {
 
   return (
     <div>
+      <div className="page-head">
+        <h2>Photo Explorer</h2>
+        <p className="muted">Browse, rate and inspect the camera settings of every imported photo.</p>
+      </div>
       <div className="gallery-head">
-        <span className="muted">{total.toLocaleString()} photos</span>
-        <label className="select">
+        <label className="pill-select">
+          <span className="sr-only">Camera</span>
+          <select value={camera} onChange={(e) => { setCamera(e.target.value); setPage(1); }}>
+            <option value="">All cameras</option>
+            {cameras.map((c) => <option key={c.model} value={c.model}>{c.model}</option>)}
+          </select>
+        </label>
+        <label className="pill-select">
+          <span className="sr-only">Minimum rating</span>
+          <select value={minRating} onChange={(e) => { setMinRating(e.target.value); setPage(1); }}>
+            <option value="">Any rating</option>
+            {[5, 4, 3, 2, 1].map((r) => <option key={r} value={r}>{"★".repeat(r)}{r < 5 ? " & up" : ""}</option>)}
+          </select>
+        </label>
+        <label className="pill-select">
           <span className="sr-only">Sort</span>
           <select value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}>
             <option value="newest">Newest first</option>
@@ -110,6 +128,7 @@ export default function Gallery({ filters, version, onChange }) {
             <option value="rating">Highest rated</option>
           </select>
         </label>
+        <span className="muted count">{total.toLocaleString()} photos</span>
       </div>
       <div className="gallery">
         {items.map((p, i) => (

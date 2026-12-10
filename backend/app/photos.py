@@ -124,8 +124,11 @@ def filter_options(db: Session = Depends(get_db), user: User = Depends(current_u
     first, last = db.execute(
         select(func.min(Photo.taken_at), func.max(Photo.taken_at)).where(Photo.user_id == user.id)
     ).one()
+    years = sorted({t.year for t in db.scalars(
+        select(Photo.taken_at).where(Photo.user_id == user.id, Photo.taken_at.is_not(None)))}, reverse=True)
     return {
         "cameras": [{"model": m, "count": c} for m, c in cameras],
+        "years": years,
         "first": first.date().isoformat() if first else None,
         "last": last.date().isoformat() if last else None,
     }
