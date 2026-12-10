@@ -11,7 +11,7 @@ export default function Login({ config, onDemo }) {
           <span className="logo" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="13" r="4.5" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M4 8h3l1.5-2h7L17 8h3v11H4z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
           </span>
-          <span>Lens Ledger</span>
+          <span className="brand-name">Photography Analytics Dashboard</span>
         </div>
         <h1>Analytics for your photography</h1>
         <p className="muted">

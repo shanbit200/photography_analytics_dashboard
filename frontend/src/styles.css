@@ -102,7 +102,9 @@ h3 { font-size: 14px; font-weight: 600; }
   background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
 }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; min-width: 0; }
+.brand-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.logo { flex-shrink: 0; }
 .brand.big { font-size: 17px; margin-bottom: 20px; }
 .logo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: #fff; }
 .tabs { display: flex; gap: 4px; }

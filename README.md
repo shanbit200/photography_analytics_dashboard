@@ -1,4 +1,4 @@
-# Lens Ledger — Photography Analytics Dashboard
+# Photography Analytics Dashboard
 
 FastAPI (Python) + React (Vite, Recharts) dashboard that analyses the photos you pick from **Google Photos**:
 cameras, focal lengths, apertures, ISO, shutter speeds, resolution, ratings, a monthly timeline and a
