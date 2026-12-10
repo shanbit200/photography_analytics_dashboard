@@ -1,0 +1,9 @@
+{
+  "name": "photography-analytics-dashboard",
+  "private": true,
+  "description": "Builds the React frontend during the Heroku Node.js buildpack step.",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "build": "cd frontend && npm ci --include=dev && npm run build"
+  }
+}

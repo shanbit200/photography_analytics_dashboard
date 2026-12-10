@@ -1,0 +1,14 @@
+{
+  "name": "Photography Analytics Dashboard",
+  "description": "FastAPI + React dashboard for photo metadata picked from Google Photos.",
+  "buildpacks": [{ "url": "heroku/nodejs" }, { "url": "heroku/python" }],
+  "env": {
+    "SECRET_KEY": { "description": "Session signing key", "generator": "secret" },
+    "BASE_URL": { "description": "Public app URL, e.g. https://your-app.herokuapp.com (no trailing slash)" },
+    "DATABASE_URL": { "description": "Free Postgres URL from Neon or Supabase" },
+    "GOOGLE_CLIENT_ID": { "description": "Google OAuth client ID", "required": false },
+    "GOOGLE_CLIENT_SECRET": { "description": "Google OAuth client secret", "required": false },
+    "DEMO_MODE": { "description": "Allow the demo-data login", "value": "true", "required": false }
+  },
+  "formation": { "web": { "quantity": 1, "size": "eco" } }
+}
