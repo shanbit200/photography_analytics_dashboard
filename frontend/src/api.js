@@ -42,4 +42,21 @@ export const api = {
   pollPickerSession: (id) => request(`/api/picker/sessions/${id}`),
   startImport: (id) => request(`/api/picker/sessions/${id}/import`, { method: "POST" }),
   importJob: (id) => request(`/api/picker/jobs/${id}`),
+  portfolio: () => request("/api/portfolio"),
+  updatePortfolio: (body) => request("/api/portfolio", { method: "PUT", body: JSON.stringify(body) }),
+  setPublished: (photo_ids, published) =>
+    request("/api/portfolio/photos", { method: "POST", body: JSON.stringify({ photo_ids, published }) }),
+  activity: () => request("/api/portfolio/activity"),
+  markNotesRead: () => request("/api/portfolio/comments/read", { method: "POST" }),
+  deleteNote: (id) => request(`/api/portfolio/comments/${id}`, { method: "DELETE" }),
+};
+
+const enc = encodeURIComponent;
+export const publicApi = {
+  portfolio: (slug, visitor) => request(`/api/public/${enc(slug)}${qs({ visitor })}`),
+  favorite: (slug, id, visitor_id, favorite) =>
+    request(`/api/public/${enc(slug)}/photos/${id}/favorite`, { method: "POST", body: JSON.stringify({ visitor_id, favorite }) }),
+  notes: (slug, id, visitor) => request(`/api/public/${enc(slug)}/photos/${id}/comments${qs({ visitor })}`),
+  addNote: (slug, id, body) =>
+    request(`/api/public/${enc(slug)}/photos/${id}/comments`, { method: "POST", body: JSON.stringify(body) }),
 };

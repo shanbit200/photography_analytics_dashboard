@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from .db import get_db
 from .deps import current_user
-from .models import Photo, User
+from .models import Photo, PublishedPhoto, User
 
 router = APIRouter(prefix="/api")
 
@@ -21,8 +21,10 @@ class PhotoFilters:
         end: date | None = Query(None, description="Inclusive end date (YYYY-MM-DD)"),
         camera: str | None = Query(None, description="Camera model"),
         min_rating: int | None = Query(None, ge=1, le=5),
+        published: bool | None = Query(None, description="Only photos on (true) / off (false) the public portfolio"),
     ):
         self.start, self.end, self.camera, self.min_rating = start, end, camera, min_rating
+        self.published = published
 
     def apply(self, stmt: Select, user: User) -> Select:
         stmt = stmt.where(Photo.user_id == user.id)
@@ -34,11 +36,15 @@ class PhotoFilters:
             stmt = stmt.where(Photo.camera_model == self.camera)
         if self.min_rating:
             stmt = stmt.where(Photo.rating >= self.min_rating)
+        if self.published is not None:
+            on = Photo.id.in_(select(PublishedPhoto.photo_id))
+            stmt = stmt.where(on if self.published else ~on)
         return stmt
 
 
-def photo_dict(p: Photo) -> dict:
+def photo_dict(p: Photo, published: bool | None = None) -> dict:
     return {
+        "published": published,
         "id": p.id,
         "filename": p.filename,
         "taken_at": p.taken_at.isoformat() if p.taken_at else None,
@@ -72,7 +78,9 @@ def list_photos(
         "rating": [Photo.rating.desc().nulls_last(), Photo.taken_at.desc()],
     }[sort]
     rows = db.scalars(base.order_by(*order).offset((page - 1) * page_size).limit(page_size)).all()
-    return {"total": total, "page": page, "page_size": page_size, "items": [photo_dict(p) for p in rows]}
+    pub = set(db.scalars(select(PublishedPhoto.photo_id).where(PublishedPhoto.photo_id.in_([p.id for p in rows]))))
+    return {"total": total, "page": page, "page_size": page_size,
+            "items": [photo_dict(p, p.id in pub) for p in rows]}
 
 
 @router.get("/photos/{photo_id}/image")
@@ -100,7 +108,7 @@ def update_photo(photo_id: int, body: PhotoUpdate, db: Session = Depends(get_db)
         raise HTTPException(404, "Photo not found")
     photo.rating = body.rating or None
     db.commit()
-    return photo_dict(photo)
+    return photo_dict(photo, db.get(PublishedPhoto, photo.id) is not None)
 
 
 @router.delete("/photos/{photo_id}")
@@ -108,6 +116,9 @@ def delete_photo(photo_id: int, db: Session = Depends(get_db), user: User = Depe
     photo = db.get(Photo, photo_id)
     if photo is None or photo.user_id != user.id:
         raise HTTPException(404, "Photo not found")
+    from .portfolio import delete_photo_links  # local import avoids a circular import
+
+    delete_photo_links(db, photo.id)
     db.delete(photo)
     db.commit()
     return {"ok": True}

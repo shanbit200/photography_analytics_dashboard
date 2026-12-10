@@ -84,7 +84,7 @@ def _previous_period(f: PhotoFilters) -> PhotoFilters | None:
     else:
         span = (f.end - f.start).days + 1
         start, end = f.start - timedelta(days=span), f.start - timedelta(days=1)
-    return PhotoFilters(start=start, end=end, camera=f.camera, min_rating=f.min_rating)
+    return PhotoFilters(start=start, end=end, camera=f.camera, min_rating=f.min_rating, published=f.published)
 
 
 def _pct_change(now: int, before: int) -> float | None:

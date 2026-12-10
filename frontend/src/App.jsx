@@ -6,6 +6,7 @@ import Overview from "./components/Overview.jsx";
 import { CameraPage, ExposurePage, HeatmapPage, TrendsPage } from "./components/Pages.jsx";
 import Gallery from "./components/Gallery.jsx";
 import ImportPanel from "./components/ImportPanel.jsx";
+import PortfolioAdmin from "./components/PortfolioAdmin.jsx";
 import Login from "./components/Login.jsx";
 
 const NAV = [
@@ -15,6 +16,7 @@ const NAV = [
   { id: "trends", label: "Timeline & Trends", icon: "trend" },
   { id: "heatmap", label: "Photography Heatmap", icon: "grid" },
   { id: "explorer", label: "Photo Explorer", icon: "image" },
+  { id: "portfolio", label: "Client Portfolio", icon: "globe" },
 ];
 const PAGES = new Set([...NAV.map((n) => n.id), "import"]);
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -36,7 +38,7 @@ function Brand() {
   );
 }
 
-function Sidebar({ page, go, user, imports, open, onClose }) {
+function Sidebar({ page, go, user, imports, open, onClose, unread }) {
   const last = imports[0];
   return (
     <>
@@ -51,6 +53,7 @@ function Sidebar({ page, go, user, imports, open, onClose }) {
             <a key={n.id} href={`#/${n.id}`} className={page === n.id ? "nav-item active" : "nav-item"}
               aria-current={page === n.id ? "page" : undefined} onClick={() => go(n.id)}>
               <Icon name={n.icon} /> <span>{n.label}</span>
+              {n.id === "portfolio" && unread > 0 && <span className="nav-badge" aria-label={`${unread} new notes`}>{unread}</span>}
             </a>
           ))}
           <div className="nav-sep" />
@@ -113,6 +116,7 @@ export default function App() {
   const [imports, setImports] = useState([]);
   const [featured, setFeatured] = useState([]);
   const [version, setVersion] = useState(0);
+  const [unread, setUnread] = useState(0);
 
   useEffect(() => {
     api.config().then(setConfig).catch(() => {});
@@ -131,6 +135,7 @@ export default function App() {
       setFilters((f) => (f.year === "" && o.years?.length ? { ...f, year: String(o.years[0]) } : f));
     }).catch(() => setOptions({ cameras: [], years: [] }));
     api.imports().then(setImports).catch(() => {});
+    api.activity().then((a) => setUnread(a.totals.unread)).catch(() => {});
     api.photos({ sort: "rating", page_size: 4 }).then((d) => setFeatured(d.items)).catch(() => {});
   }, [user, version]);
 
@@ -158,11 +163,11 @@ export default function App() {
   const firstName = (user.name || "Photographer").split(" ")[0];
   const yearLabel = filters.year && filters.year !== "all" ? filters.year : "all years";
   const banner = featured.find((p) => (p.width || 1) >= (p.height || 1)) || featured[0];
-  const showFilters = !["import", "explorer"].includes(page) && !empty;
+  const showFilters = !["import", "explorer", "portfolio"].includes(page) && !empty;
 
   return (
     <div className="shell">
-      <Sidebar page={page} go={go} user={user} imports={imports} open={menuOpen} onClose={() => setMenuOpen(false)} />
+      <Sidebar page={page} go={go} user={user} imports={imports} open={menuOpen} onClose={() => setMenuOpen(false)} unread={unread} />
       <div className="main">
         <header className="hero">
           {banner && <div className="hero-bg" style={{ backgroundImage: `url(${banner.image_url})` }} aria-hidden="true" />}
@@ -209,6 +214,8 @@ export default function App() {
             </div>
           ) : page === "import" ? (
             <ImportPanel user={user} onImported={refresh} />
+          ) : page === "portfolio" ? (
+            <PortfolioAdmin go={go} onUnreadChange={setUnread} />
           ) : page === "explorer" ? (
             <Gallery key={version} query={{ camera: query.camera }} cameras={options?.cameras || []} onChange={refresh} />
           ) : !analytics ? (
