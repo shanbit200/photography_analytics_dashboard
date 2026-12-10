@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .config import settings
@@ -31,4 +31,11 @@ def get_db() -> Iterator[Session]:
 def init_db() -> None:
     from . import models  # noqa: F401  (register tables)
 
-    Base.metadata.create_all(engine)
+    if _is_sqlite:
+        Base.metadata.create_all(engine)
+        return
+    # Heroku runs several uvicorn workers (WEB_CONCURRENCY); serialize table creation
+    # so they don't race and crash with a duplicate pg_class entry.
+    with engine.begin() as conn:
+        conn.execute(text("SELECT pg_advisory_xact_lock(724461)"))
+        Base.metadata.create_all(conn)
