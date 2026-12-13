@@ -49,6 +49,14 @@ export const api = {
   activity: () => request("/api/portfolio/activity"),
   markNotesRead: () => request("/api/portfolio/comments/read", { method: "POST" }),
   deleteNote: (id) => request(`/api/portfolio/comments/${id}`, { method: "DELETE" }),
+  aiStatus: () => request("/api/ai/status"),
+  aiAnalyze: () => request("/api/ai/analyze", { method: "POST" }),
+  aiJob: (id) => request(`/api/ai/jobs/${id}`),
+  aiInsights: (f) => request(`/api/ai/insights${qs(f)}`),
+  aiCoach: (f) => request(`/api/ai/coach${qs(f)}`),
+  aiMakeCoach: (f) => request(`/api/ai/coach${qs(f)}`, { method: "POST" }),
+  aiChat: (f, question, history) =>
+    request(`/api/ai/chat${qs(f)}`, { method: "POST", body: JSON.stringify({ question, history }) }),
 };
 
 const enc = encodeURIComponent;

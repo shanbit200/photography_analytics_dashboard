@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .analytics import APERTURE_STOPS, FOCAL_BUCKETS, ISO_GROUPS, _bucket, _nearest_stop, _ordered, camera_label
 from .db import get_db
 from .deps import current_user
-from .models import Photo, PhotoComment, PhotoFavorite, Portfolio, PublishedPhoto, User
+from .models import Photo, PhotoAI, PhotoComment, PhotoFavorite, Portfolio, PublishedPhoto, User
 
 router = APIRouter()
 VISITOR_RE = re.compile(r"^[A-Za-z0-9-]{16,64}$")
@@ -42,7 +42,7 @@ def get_or_create_portfolio(db: Session, user: User) -> Portfolio:
 
 def delete_photo_links(db: Session, photo_id: int) -> None:
     """SQLite does not enforce ON DELETE CASCADE, so remove dependent rows explicitly."""
-    for model in (PublishedPhoto, PhotoFavorite, PhotoComment):
+    for model in (PublishedPhoto, PhotoFavorite, PhotoComment, PhotoAI):
         db.execute(delete(model).where(model.photo_id == photo_id))
 
 

@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import analytics, auth, photos, picker, portfolio
+from . import ai, analytics, auth, photos, picker, portfolio
 from .config import ROOT_DIR, settings
 from .db import init_db
 
@@ -36,6 +36,7 @@ app.include_router(photos.router)
 app.include_router(analytics.router)
 app.include_router(picker.router)
 app.include_router(portfolio.router)
+app.include_router(ai.router)
 
 
 @app.get("/api/health")

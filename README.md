@@ -93,6 +93,22 @@ set on Heroku.
 Imports run as a background task after the request returns, so they aren't cut off by Heroku's 30-second
 request timeout. If a dyno restarts mid-import, simply pick the photos again.
 
+## AI Analytics
+
+The **AI Analytics** page sends each photo's cached copy plus its camera settings to an AI model once, and stores
+the result (quality score 1–10, genre, mood, colours, composition checks, title and caption) in the `photo_ai` table.
+From that it shows keeper rate, best light, score distribution, an AI Coach summary, portfolio picks and a chat.
+
+| Config var | Default | |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | – | Required to analyse real photos (platform.openai.com → API keys) |
+| `OPENAI_MODEL` | `gpt-6-luna` | Any OpenAI model with image input and Structured Outputs |
+| `AI_PROVIDER` | `openai` | Set to `anthropic` (with `ANTHROPIC_API_KEY`) to use Claude instead |
+| `AI_IMAGE_DETAIL` | `auto` | `low` makes each photo cheaper to analyse |
+| `AI_MAX_PER_RUN` | `500` | Most photos analysed per click |
+
+Photos are analysed only when you click **Analyse**, and only once. The demo account uses fake analysis and needs no key.
+
 ## API
 
 | Method | Path | Purpose |

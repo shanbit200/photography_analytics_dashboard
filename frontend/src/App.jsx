@@ -7,10 +7,12 @@ import { CameraPage, ExposurePage, HeatmapPage, TrendsPage } from "./components/
 import Gallery from "./components/Gallery.jsx";
 import ImportPanel from "./components/ImportPanel.jsx";
 import PortfolioAdmin from "./components/PortfolioAdmin.jsx";
+import AIAnalytics from "./components/AIAnalytics.jsx";
 import Login from "./components/Login.jsx";
 
 const NAV = [
   { id: "dashboard", label: "Dashboard", icon: "home" },
+  { id: "ai", label: "AI Analytics", icon: "sparkles", tag: "New" },
   { id: "cameras", label: "Camera Analytics", icon: "camera" },
   { id: "exposure", label: "Exposure Analytics", icon: "sliders" },
   { id: "trends", label: "Timeline & Trends", icon: "trend" },
@@ -53,6 +55,7 @@ function Sidebar({ page, go, user, imports, open, onClose, unread }) {
             <a key={n.id} href={`#/${n.id}`} className={page === n.id ? "nav-item active" : "nav-item"}
               aria-current={page === n.id ? "page" : undefined} onClick={() => go(n.id)}>
               <Icon name={n.icon} /> <span>{n.label}</span>
+              {n.tag && <span className="nav-new">{n.tag}</span>}
               {n.id === "portfolio" && unread > 0 && <span className="nav-badge" aria-label={`${unread} new notes`}>{unread}</span>}
             </a>
           ))}
@@ -173,8 +176,11 @@ export default function App() {
           {banner && <div className="hero-bg" style={{ backgroundImage: `url(${banner.image_url})` }} aria-hidden="true" />}
           <button className="icon-btn only-mobile menu-btn" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Icon name="menu" /></button>
           <div className="hero-text">
-            <h1>Hello, {firstName}!</h1>
-            <p>Here's your photography story for {yearLabel}</p>
+            {page === "ai" ? (
+              <><h1>AI Analytics</h1><p>What AI sees in your photography for {yearLabel}</p></>
+            ) : (
+              <><h1>Hello, {firstName}!</h1><p>Here's your photography story for {yearLabel}</p></>
+            )}
           </div>
           <UserMenu user={user} onLogout={() => api.logout().then(() => setUser(null))} />
         </header>
@@ -216,6 +222,8 @@ export default function App() {
             <ImportPanel user={user} onImported={refresh} />
           ) : page === "portfolio" ? (
             <PortfolioAdmin go={go} onUnreadChange={setUnread} />
+          ) : page === "ai" ? (
+            <AIAnalytics query={query} tz={TZ} go={go} />
           ) : page === "explorer" ? (
             <Gallery key={version} query={{ camera: query.camera }} cameras={options?.cameras || []} onChange={refresh} />
           ) : !analytics ? (
