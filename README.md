@@ -107,7 +107,9 @@ From that it shows keeper rate, best light, score distribution, an AI Coach summ
 | `AI_IMAGE_DETAIL` | `auto` | `low` makes each photo cheaper to analyse |
 | `AI_MAX_PER_RUN` | `500` | Most photos analysed per click |
 
-Photos are analysed only when you click **Analyse**, and only once. The demo account uses fake analysis and needs no key.
+Photos are analysed only when you ask, and only once unless you re-analyse. Any photo already in the library can
+be analysed: everything not yet analysed (**Analyse** on the AI Analytics page), every photo again (**Re-analyse all**),
+a selection (**Select → Analyse with AI** in Photo Explorer), or one photo (**Analyse photo** in its viewer). The demo account uses fake analysis and needs no key.
 
 ## API
 

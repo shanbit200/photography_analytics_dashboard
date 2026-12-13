@@ -274,6 +274,38 @@ def demo_analysis(p: Photo) -> dict:
     }, "demo")
 
 
+SUPPORTED_MIME = ("image/jpeg", "image/png", "image/webp", "image/gif")
+
+
+async def analyse_any(photo: Photo, demo: bool) -> dict:
+    """Analyse one photo: fake for the demo account, otherwise with the configured AI provider."""
+    if demo:
+        await asyncio.sleep(0.01)
+        return demo_analysis(photo)
+    image, mime = photo.image_data, photo.image_mime or "image/jpeg"
+    if not image:
+        raise AIError("This photo has no saved image. Re-import it from Google Photos.")
+    if not mime.startswith(SUPPORTED_MIME):
+        raise AIError(f"Unsupported image type ({mime}).")
+    return await analyse_photo(photo, image, mime)
+
+
+def save_analysis(db: Session, photo_id: int, user_id: int, values: dict) -> PhotoAI:
+    db.execute(delete(PhotoAI).where(PhotoAI.photo_id == photo_id))
+    row = PhotoAI(photo_id=photo_id, user_id=user_id, analyzed_at=datetime.now(timezone.utc), **values)
+    db.add(row)
+    return row
+
+
+def analysis_dict(a: PhotoAI | None) -> dict | None:
+    if a is None:
+        return None
+    return {"score": a.score, "genre": a.genre, "mood": a.mood, "title": a.title, "caption": a.caption,
+            "subjects": json.loads(a.subjects or "[]"), "palette": json.loads(a.palette or "[]"),
+            "checks": [{"label": label, "ok": bool(json.loads(a.checks or "{}").get(k))} for k, label in CHECKS],
+            "model": a.model, "analyzed_at": a.analyzed_at.isoformat() if a.analyzed_at else None}
+
+
 def _job_dict(job: AIJob | None) -> dict | None:
     if job is None:
         return None
@@ -285,19 +317,13 @@ def _job_dict(job: AIJob | None) -> dict | None:
             "error": job.error if status == "error" else None}
 
 
-async def run_analysis(job_id: int) -> None:
+async def run_analysis(job_id: int, ids: list[int]) -> None:
     db = SessionLocal()
     job = db.get(AIJob, job_id)
     user = db.get(User, job.user_id)
     demo = is_demo(user)
     try:
         job.status = "running"
-        ids = db.scalars(
-            select(Photo.id).outerjoin(PhotoAI, PhotoAI.photo_id == Photo.id)
-            .where(Photo.user_id == user.id, PhotoAI.photo_id.is_(None))
-            .order_by(Photo.taken_at.desc()).limit(settings.ai_max_per_run)
-        ).all()
-        job.total = len(ids)
         db.commit()
         sem = asyncio.Semaphore(4)
         failures: list[str] = []
@@ -307,15 +333,8 @@ async def run_analysis(job_id: int) -> None:
                 photo = db.get(Photo, pid)
                 if photo is None:
                     return pid, None
-                if demo:
-                    await asyncio.sleep(0.01)
-                    return pid, demo_analysis(photo)
-                image, mime = photo.image_data, photo.image_mime or "image/jpeg"
-                if not image or not mime.startswith(("image/jpeg", "image/png", "image/webp", "image/gif")):
-                    failures.append("unsupported image")
-                    return pid, None
                 try:
-                    return pid, await analyse_photo(photo, image, mime)
+                    return pid, await analyse_any(photo, demo)
                 except AIError as exc:
                     failures.append(str(exc))
                     if "rejected the API key" in str(exc):
@@ -329,8 +348,7 @@ async def run_analysis(job_id: int) -> None:
         for coro in asyncio.as_completed([work(i) for i in ids]):
             pid, values = await coro
             if values:
-                db.execute(delete(PhotoAI).where(PhotoAI.photo_id == pid))
-                db.add(PhotoAI(photo_id=pid, user_id=user.id, **values))
+                save_analysis(db, pid, user.id, values)
                 job.done += 1
             else:
                 job.failed += 1
@@ -466,18 +484,58 @@ def status(db: Session = Depends(get_db), user: User = Depends(current_user)):
     }
 
 
+class AnalyzeIn(BaseModel):
+    photo_ids: list[int] | None = Field(None, max_length=1000, description="Analyse just these photos")
+    redo: bool = Field(False, description="Also re-analyse photos that already have results")
+
+
 @router.post("/analyze")
-def start_analysis(background: BackgroundTasks, db: Session = Depends(get_db), user: User = Depends(current_user)):
+def start_analysis(background: BackgroundTasks, body: AnalyzeIn | None = None,
+                   db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Analyse existing photos in the library: all not yet analysed (default), every photo (redo),
+    or a chosen set (photo_ids). Runs in the background; poll /api/ai/jobs/{id}."""
     _require_ai(user)
+    body = body or AnalyzeIn()
     job = db.scalar(select(AIJob).where(AIJob.user_id == user.id).order_by(AIJob.id.desc()).limit(1))
     current = _job_dict(job)
     if current and current["status"] in ("pending", "running"):
-        return current
-    job = AIJob(user_id=user.id, status="pending")
+        raise HTTPException(409, "An analysis is already running. Wait for it to finish.")
+    stmt = select(Photo.id).where(Photo.user_id == user.id)
+    if body.photo_ids is not None:
+        stmt = stmt.where(Photo.id.in_(body.photo_ids))
+    elif not body.redo:
+        stmt = stmt.outerjoin(PhotoAI, PhotoAI.photo_id == Photo.id).where(PhotoAI.photo_id.is_(None))
+    ids = db.scalars(stmt.order_by(Photo.taken_at.desc()).limit(settings.ai_max_per_run)).all()
+    if not ids:
+        raise HTTPException(400, "There are no photos to analyse.")
+    job = AIJob(user_id=user.id, status="pending", total=len(ids))
     db.add(job)
     db.commit()
-    background.add_task(run_analysis, job.id)
+    background.add_task(run_analysis, job.id, list(ids))
     return _job_dict(job)
+
+
+@router.get("/photos/{photo_id}")
+def photo_analysis(photo_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    a = db.get(PhotoAI, photo_id)
+    return {"analysis": analysis_dict(a) if a and a.user_id == user.id else None}
+
+
+@router.post("/photos/{photo_id}/analyze")
+async def analyse_one(photo_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Analyse (or re-analyse) a single existing photo right away."""
+    _require_ai(user)
+    _limit("one", user.id, 30)
+    photo = db.get(Photo, photo_id)
+    if photo is None or photo.user_id != user.id:
+        raise HTTPException(404, "Photo not found")
+    try:
+        values = await analyse_any(photo, is_demo(user))
+    except (AIError, ValueError) as exc:
+        raise HTTPException(502, str(exc))
+    row = save_analysis(db, photo.id, user.id, values)
+    db.commit()
+    return {"analysis": analysis_dict(row)}
 
 
 @router.get("/jobs/{job_id}")

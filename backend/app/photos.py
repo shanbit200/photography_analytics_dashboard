@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from .db import get_db
 from .deps import current_user
-from .models import Photo, PublishedPhoto, User
+from .models import Photo, PhotoAI, PublishedPhoto, User
 
 router = APIRouter(prefix="/api")
 
@@ -78,9 +78,11 @@ def list_photos(
         "rating": [Photo.rating.desc().nulls_last(), Photo.taken_at.desc()],
     }[sort]
     rows = db.scalars(base.order_by(*order).offset((page - 1) * page_size).limit(page_size)).all()
-    pub = set(db.scalars(select(PublishedPhoto.photo_id).where(PublishedPhoto.photo_id.in_([p.id for p in rows]))))
+    ids = [p.id for p in rows]
+    pub = set(db.scalars(select(PublishedPhoto.photo_id).where(PublishedPhoto.photo_id.in_(ids))))
+    scores = dict(db.execute(select(PhotoAI.photo_id, PhotoAI.score).where(PhotoAI.photo_id.in_(ids))).all())
     return {"total": total, "page": page, "page_size": page_size,
-            "items": [photo_dict(p, p.id in pub) for p in rows]}
+            "items": [{**photo_dict(p, p.id in pub), "ai_score": scores.get(p.id)} for p in rows]}
 
 
 @router.get("/photos/{photo_id}/image")

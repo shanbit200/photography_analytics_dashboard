@@ -42,7 +42,7 @@ function Kpi({ tone, icon, label, value, text, children }) {
   );
 }
 
-function AnalysisStrip({ status, onStart, starting }) {
+function AnalysisStrip({ status, onStart, onRedo, starting }) {
   const job = status.job;
   const running = job && ["pending", "running"].includes(job.status);
   const pct = running && job.total ? Math.round((job.done / job.total) * 100) : Math.round((status.analysed / (status.total || 1)) * 100);
@@ -57,7 +57,7 @@ function AnalysisStrip({ status, onStart, starting }) {
         ) : (
           <><strong>{fmt.format(status.analysed)} of {fmt.format(status.total)} photos analysed</strong>
             <small>
-              {status.pending ? `${fmt.format(status.pending)} new photos since the last run` : "Every photo is analysed"}
+              {status.pending ? `${fmt.format(status.pending)} of your photos aren't analysed yet` : "Every photo in your library is analysed"}
               {status.last_run && ` · last run ${dateFmt.format(new Date(status.last_run))}`}
               {` · ${status.demo ? "demo analysis, no API key used" : `${status.provider} ${status.model}`}`}
             </small></>
@@ -68,7 +68,12 @@ function AnalysisStrip({ status, onStart, starting }) {
       <div className="progress" aria-hidden="true"><div className="progress-bar" style={{ width: `${pct}%` }} /></div>
       {!running && status.pending > 0 && (
         <button className="btn" onClick={onStart} disabled={starting}>
-          <Icon name="sparkles" size={16} /> Analyse {fmt.format(next)} new photo{next === 1 ? "" : "s"}
+          <Icon name="sparkles" size={16} /> Analyse {fmt.format(next)} photo{next === 1 ? "" : "s"}
+        </button>
+      )}
+      {!running && status.analysed > 0 && (
+        <button className="btn ghost-light" onClick={onRedo} disabled={starting} title="Run the AI again on every photo, e.g. after changing the model">
+          Re-analyse all
         </button>
       )}
     </div>
@@ -269,10 +274,10 @@ export default function AIAnalytics({ query, tz, go }) {
     return () => clearInterval(t);
   }, [running, job?.id, loadStatus]);
 
-  const start = () => {
+  const start = (body = {}) => {
     setStarting(true);
     setError("");
-    api.aiAnalyze().then((j) => setStatus((s) => ({ ...s, job: j }))).catch((e) => setError(e.message)).finally(() => setStarting(false));
+    api.aiAnalyze(body).then((j) => setStatus((s) => ({ ...s, job: j }))).catch((e) => setError(e.message)).finally(() => setStarting(false));
   };
 
   if (!status) return <div className="center muted">{error || "Loading AI Analytics…"}</div>;
@@ -294,7 +299,11 @@ export default function AIAnalytics({ query, tz, go }) {
   const k = data?.kpis;
   return (
     <div className="ai-page">
-      <AnalysisStrip status={status} onStart={start} starting={starting} />
+      <AnalysisStrip status={status} onStart={() => start()} starting={starting}
+        onRedo={() => {
+          const n = Math.min(status.total, status.max_per_run);
+          if (confirm(`Re-analyse ${n} photos? This replaces their current AI results${status.demo ? "" : ` and is billed by ${status.provider}`}.`)) start({ redo: true });
+        }} />
       {error && <p className="error-text">{error}</p>}
 
       {!data ? <div className="center muted">Reading AI results…</div> : !data.analysed ? (
@@ -302,7 +311,7 @@ export default function AIAnalytics({ query, tz, go }) {
           <h2>{status.analysed ? "No analysed photos match these filters" : "No photos analysed yet"}</h2>
           <p className="muted">
             {status.analysed ? "Try another year or camera, or analyse your newest photos."
-              : "Start an analysis and AI will score, tag and describe each photo. It takes about a minute per 100 photos."}
+              : "Click Analyse to have AI score, tag and describe the photos already in your library. You can also analyse single photos or a selection in Photo Explorer."}
           </p>
         </div>
       ) : (

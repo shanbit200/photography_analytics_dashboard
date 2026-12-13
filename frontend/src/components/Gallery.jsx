@@ -19,7 +19,50 @@ function Stars({ value, onChange }) {
   );
 }
 
-function Lightbox({ photo, onClose, onPrev, onNext, onRate, onPublish, onDelete }) {
+/** AI result for one photo, with an Analyse / Re-analyse button. */
+function AIPanel({ photo, onScore }) {
+  const [state, setState] = useState({ loading: true });
+  useEffect(() => {
+    let live = true;
+    setState({ loading: true });
+    api.aiPhoto(photo.id).then((d) => live && setState({ analysis: d.analysis })).catch(() => live && setState({}));
+    return () => { live = false; };
+  }, [photo.id]);
+  const run = () => {
+    setState((s) => ({ ...s, busy: true, error: "" }));
+    api.aiAnalyzePhoto(photo.id)
+      .then((d) => { setState({ analysis: d.analysis }); onScore(photo.id, d.analysis.score); })
+      .catch((e) => setState((s) => ({ ...s, busy: false, error: e.message })));
+  };
+  const a = state.analysis;
+  return (
+    <section className="lb-ai" aria-label="AI analysis">
+      <div className="lb-ai-head">
+        <strong><Icon name="sparkles" size={16} /> AI analysis</strong>
+        {!state.loading && (
+          <button className="btn small primary-soft" onClick={run} disabled={state.busy}>
+            {state.busy ? "Analysing…" : a ? "Re-analyse" : "Analyse photo"}
+          </button>
+        )}
+      </div>
+      {state.error && <p className="error-text">{state.error}</p>}
+      {state.loading ? <p className="muted">Loading…</p> : !a ? (
+        <p className="muted">Not analysed yet. AI will score, tag and describe this photo.</p>
+      ) : (
+        <>
+          <div className="lb-ai-score"><span className="score-pill">{a.score.toFixed(1)}</span><div><b>{a.title}</b><p>{a.caption}</p></div></div>
+          <div className="tags">{[a.genre, a.mood, ...a.subjects].map((t) => <span className="tag" key={t}>{t}</span>)}</div>
+          <ul className="lb-checks">
+            {a.checks.map((c) => <li key={c.label} className={c.ok ? "ok" : "no"}>{c.ok ? "✓" : "–"} {c.label}</li>)}
+          </ul>
+          {a.palette.length > 0 && <div className="lb-palette">{a.palette.map((c) => <span key={c} style={{ background: c }} title={c} />)}</div>}
+        </>
+      )}
+    </section>
+  );
+}
+
+function Lightbox({ photo, onClose, onPrev, onNext, onRate, onPublish, onDelete, onScore }) {
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === "Escape") onClose();
@@ -61,6 +104,7 @@ function Lightbox({ photo, onClose, onPrev, onNext, onRate, onPublish, onDelete 
             </span>
             <input type="checkbox" className="switch" checked={!!photo.published} onChange={(e) => onPublish([photo.id], e.target.checked)} />
           </label>
+          <AIPanel photo={photo} onScore={onScore} />
           <dl>
             {meta.filter(([, v]) => v).map(([k, v]) => (
               <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
@@ -88,6 +132,21 @@ export default function Gallery({ query, cameras, onChange }) {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState(() => new Set());
   const [reload, setReload] = useState(0);
+  const [aiJob, setAiJob] = useState(null);
+  const [aiMsg, setAiMsg] = useState("");
+
+  // Follow a bulk AI analysis started from the selection bar.
+  useEffect(() => {
+    if (!aiJob || !["pending", "running"].includes(aiJob.status)) return;
+    const t = setInterval(() => api.aiJob(aiJob.id).then((j) => {
+      setAiJob(j);
+      if (!["pending", "running"].includes(j.status)) {
+        setAiMsg(j.status === "error" ? `Analysis failed: ${j.error}` : `Analysed ${j.done} photo${j.done === 1 ? "" : "s"}${j.failed ? ` (${j.failed} failed)` : ""}.`);
+        setReload((r) => r + 1);
+      }
+    }).catch(() => {}), 1500);
+    return () => clearInterval(t);
+  }, [aiJob]);
 
   useEffect(() => {
     let live = true;
@@ -124,17 +183,30 @@ export default function Gallery({ query, cameras, onChange }) {
     next.has(id) ? next.delete(id) : next.add(id);
     return next;
   });
+  const setScore = (id, score) => setItems((all) => all.map((p) => (p.id === id ? { ...p, ai_score: score } : p)));
+  const analyseSelected = async () => {
+    setAiMsg("");
+    try {
+      setAiJob(await api.aiAnalyze({ photo_ids: [...selected] }));
+      setSelected(new Set());
+      setSelecting(false);
+    } catch (e) {
+      setAiMsg(e.message);
+    }
+  };
   const bulk = async (on) => {
     await publish([...selected], on);
     setSelected(new Set());
     setSelecting(false);
   };
 
+  const aiRunning = aiJob && ["pending", "running"].includes(aiJob.status);
+
   return (
     <div>
       <div className="page-head">
         <h2>Photo Explorer</h2>
-        <p className="muted">Browse, rate and inspect every imported photo, and choose which ones appear on your client portfolio.</p>
+        <p className="muted">Browse, rate and inspect every imported photo, analyse any of them with AI, and choose which ones appear on your client portfolio.</p>
       </div>
       <div className="gallery-head">
         <label className="pill-select">
@@ -178,8 +250,19 @@ export default function Gallery({ query, cameras, onChange }) {
           <span><strong>{selected.size}</strong> selected</span>
           <button className="btn ghost small" onClick={() => setSelected(new Set(items.map((p) => p.id)))}>Select all loaded</button>
           <span className="grow-x" />
+          <button className="btn small" disabled={!selected.size || aiRunning} onClick={analyseSelected}>
+            <Icon name="sparkles" size={15} /> Analyse with AI
+          </button>
           <button className="btn small" disabled={!selected.size} onClick={() => bulk(false)}>Remove from portfolio</button>
           <button className="btn primary small" disabled={!selected.size} onClick={() => bulk(true)}>Publish to portfolio</button>
+        </div>
+      )}
+
+      {(aiRunning || aiMsg) && (
+        <div className="ai-note card" role="status">
+          <Icon name="sparkles" size={18} />
+          {aiRunning ? <span>Analysing {aiJob.done} of {aiJob.total} photos with AI…</span> : <span>{aiMsg}</span>}
+          {!aiRunning && <button className="btn ghost small" onClick={() => setAiMsg("")}>Dismiss</button>}
         </div>
       )}
 
@@ -194,6 +277,7 @@ export default function Gallery({ query, cameras, onChange }) {
                 {[p.focal_length && `${Math.round(p.focal_length)}mm`, p.aperture && `f/${p.aperture}`, shutterLabel(p.exposure_time), p.iso && `ISO ${p.iso}`].filter(Boolean).join(" · ")}
               </span>
               {p.published && <span className="thumb-badge" title="On client portfolio"><Icon name="globe" size={13} strokeWidth={2.2} /> Portfolio</span>}
+              {p.ai_score != null && <span className="thumb-ai" title="AI score"><Icon name="sparkles" size={12} strokeWidth={2.2} /> {p.ai_score.toFixed(1)}</span>}
               {p.rating ? <span className="thumb-rating">{"★".repeat(p.rating)}</span> : null}
               {selecting && <span className={isSel ? "thumb-check on" : "thumb-check"} aria-hidden="true">{isSel ? "✓" : ""}</span>}
             </button>
@@ -214,6 +298,7 @@ export default function Gallery({ query, cameras, onChange }) {
           onRate={rate}
           onPublish={publish}
           onDelete={remove}
+          onScore={setScore}
         />
       )}
     </div>
