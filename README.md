@@ -111,6 +111,14 @@ Photos are analysed only when you ask, and only once unless you re-analyse. Any 
 be analysed: everything not yet analysed (**Analyse** on the AI Analytics page), every photo again (**Re-analyse all**),
 a selection (**Select → Analyse with AI** in Photo Explorer), or one photo (**Analyse photo** in its viewer). The demo account uses fake analysis and needs no key.
 
+## Downloads
+
+In **Photo Explorer**, filter by AI score (8+, 7+, 6+, below 6, not analysed) and sort by **Highest AI score**.
+**Download** gives every photo matching the filters (up to 2,000) as a ZIP with `images/` and `photos.xlsx`, or the
+Excel sheet alone; in **Select** mode, **Download ZIP** takes just the selected photos. The sheet lists each image's
+file name (with a link to it inside the ZIP), camera metadata, star rating, portfolio status and the AI analysis.
+Images are the resized copies the dashboard caches; originals stay in Google Photos.
+
 ## API
 
 | Method | Path | Purpose |

@@ -22,9 +22,12 @@ class PhotoFilters:
         camera: str | None = Query(None, description="Camera model"),
         min_rating: int | None = Query(None, ge=1, le=5),
         published: bool | None = Query(None, description="Only photos on (true) / off (false) the public portfolio"),
+        ai_min: float | None = Query(None, ge=0, le=10, description="AI score at least this"),
+        ai_max: float | None = Query(None, ge=0, le=10, description="AI score below this"),
+        analysed: bool | None = Query(None, description="Only photos with (true) / without (false) an AI analysis"),
     ):
         self.start, self.end, self.camera, self.min_rating = start, end, camera, min_rating
-        self.published = published
+        self.published, self.ai_min, self.ai_max, self.analysed = published, ai_min, ai_max, analysed
 
     def apply(self, stmt: Select, user: User) -> Select:
         stmt = stmt.where(Photo.user_id == user.id)
@@ -39,6 +42,16 @@ class PhotoFilters:
         if self.published is not None:
             on = Photo.id.in_(select(PublishedPhoto.photo_id))
             stmt = stmt.where(on if self.published else ~on)
+        if self.ai_min is not None or self.ai_max is not None:
+            scored = select(PhotoAI.photo_id)
+            if self.ai_min is not None:
+                scored = scored.where(PhotoAI.score >= self.ai_min)
+            if self.ai_max is not None:
+                scored = scored.where(PhotoAI.score < self.ai_max)
+            stmt = stmt.where(Photo.id.in_(scored))
+        if self.analysed is not None:
+            has = Photo.id.in_(select(PhotoAI.photo_id))
+            stmt = stmt.where(has if self.analysed else ~has)
         return stmt
 
 
@@ -66,13 +79,16 @@ def list_photos(
     filters: PhotoFilters = Depends(),
     page: int = Query(1, ge=1),
     page_size: int = Query(48, ge=1, le=200),
-    sort: str = Query("newest", pattern="^(newest|oldest|rating)$"),
+    sort: str = Query("newest", pattern="^(newest|oldest|rating|ai)$"),
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ):
     base = filters.apply(select(Photo), user)
     total = db.scalar(select(func.count()).select_from(base.subquery()))
+    if sort == "ai":
+        base = base.outerjoin(PhotoAI, PhotoAI.photo_id == Photo.id)
     order = {
+        "ai": [PhotoAI.score.desc().nulls_last(), Photo.taken_at.desc()],
         "newest": [Photo.taken_at.desc(), Photo.id.desc()],
         "oldest": [Photo.taken_at.asc(), Photo.id.asc()],
         "rating": [Photo.rating.desc().nulls_last(), Photo.taken_at.desc()],

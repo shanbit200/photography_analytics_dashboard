@@ -3,6 +3,43 @@ import { api } from "../api.js";
 import { Icon } from "../icons.jsx";
 
 const PAGE = 48;
+const MAX_EXPORT = 2000;
+const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const AI_FILTERS = {
+  "": {}, 8: { ai_min: 8 }, 7: { ai_min: 7 }, 6: { ai_min: 6 }, lt6: { ai_max: 6 }, none: { analysed: false },
+};
+const exportUrl = (params) => {
+  const p = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== "") p.set(k, v); });
+  return `/api/photos/export?${p}`;
+};
+
+function DownloadMenu({ total, params }) {
+  const [open, setOpen] = useState(false);
+  const tooMany = total > MAX_EXPORT;
+  const go = (format) => { setOpen(false); window.location.href = exportUrl({ ...params, format }); };
+  return (
+    <div className="dl-menu">
+      <button className="btn" onClick={() => setOpen(!open)} aria-expanded={open} disabled={!total}>
+        <Icon name="download" size={18} /> Download
+      </button>
+      {open && (
+        <div className="menu" role="menu" onMouseLeave={() => setOpen(false)}>
+          <div className="menu-head">
+            <strong>{total.toLocaleString()} photos match your filters</strong>
+            <span className="muted">{tooMany ? `Narrow the filters to ${MAX_EXPORT.toLocaleString()} or fewer.` : "Use Select to pick specific photos instead."}</span>
+          </div>
+          <button role="menuitem" className="menu-item" disabled={tooMany} onClick={() => go("zip")}>
+            <Icon name="image" size={18} /> Photos + Excel sheet (ZIP)
+          </button>
+          <button role="menuitem" className="menu-item" disabled={tooMany} onClick={() => go("xlsx")}>
+            <Icon name="grid" size={18} /> Excel sheet only
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const asDate = (s) => new Date(s + (s.endsWith("Z") || /[+-]\d\d:\d\d$/.test(s) ? "" : "Z"));
 
@@ -123,6 +160,7 @@ export default function Gallery({ query, cameras, onChange }) {
   const [camera, setCamera] = useState(query.camera || "");
   const [minRating, setMinRating] = useState("");
   const [published, setPublished] = useState("");
+  const [aiFilter, setAiFilter] = useState("");
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -151,7 +189,7 @@ export default function Gallery({ query, cameras, onChange }) {
   useEffect(() => {
     let live = true;
     setLoading(true);
-    api.photos({ camera, min_rating: minRating, published, sort, page, page_size: PAGE })
+    api.photos({ camera, min_rating: minRating, published, ...AI_FILTERS[aiFilter], sort, page, page_size: PAGE })
       .then((d) => {
         if (!live) return;
         setTotal(d.total);
@@ -159,7 +197,9 @@ export default function Gallery({ query, cameras, onChange }) {
       })
       .finally(() => live && setLoading(false));
     return () => { live = false; };
-  }, [camera, minRating, published, sort, page, reload]);
+  }, [camera, minRating, published, aiFilter, sort, page, reload]);
+
+  const filterParams = { camera, min_rating: minRating, published, ...AI_FILTERS[aiFilter], sort, tz: TZ };
 
   const resetTo = (fn) => (e) => { fn(e.target.value); setPage(1); };
 
@@ -232,14 +272,27 @@ export default function Gallery({ query, cameras, onChange }) {
           </select>
         </label>
         <label className="pill-select">
+          <span className="sr-only">AI score</span>
+          <select value={aiFilter} onChange={resetTo(setAiFilter)}>
+            <option value="">Any AI score</option>
+            <option value="8">AI score 8+</option>
+            <option value="7">AI score 7+ (keepers)</option>
+            <option value="6">AI score 6+</option>
+            <option value="lt6">AI score below 6</option>
+            <option value="none">Not analysed yet</option>
+          </select>
+        </label>
+        <label className="pill-select">
           <span className="sr-only">Sort</span>
           <select value={sort} onChange={resetTo(setSort)}>
             <option value="newest">Newest first</option>
             <option value="oldest">Oldest first</option>
             <option value="rating">Highest rated</option>
+            <option value="ai">Highest AI score</option>
           </select>
         </label>
         <span className="muted count">{total.toLocaleString()} photos</span>
+        <DownloadMenu total={total} params={filterParams} />
         <button className={selecting ? "btn primary" : "btn"} onClick={() => { setSelecting(!selecting); setSelected(new Set()); }}>
           <Icon name="check" size={18} /> {selecting ? "Done selecting" : "Select"}
         </button>
@@ -250,6 +303,10 @@ export default function Gallery({ query, cameras, onChange }) {
           <span><strong>{selected.size}</strong> selected</span>
           <button className="btn ghost small" onClick={() => setSelected(new Set(items.map((p) => p.id)))}>Select all loaded</button>
           <span className="grow-x" />
+          <a className={`btn small${selected.size ? "" : " disabled"}`} aria-disabled={!selected.size}
+            href={selected.size ? exportUrl({ ids: [...selected].join(","), sort, tz: TZ, format: "zip" }) : undefined}>
+            <Icon name="download" size={15} /> Download ZIP
+          </a>
           <button className="btn small" disabled={!selected.size || aiRunning} onClick={analyseSelected}>
             <Icon name="sparkles" size={15} /> Analyse with AI
           </button>
